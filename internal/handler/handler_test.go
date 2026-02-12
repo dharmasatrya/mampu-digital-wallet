@@ -7,44 +7,43 @@ import (
 	"strings"
 	"testing"
 
-	"mampu-digital-wallet/internal/model"
 	"mampu-digital-wallet/internal/service"
 
 	"github.com/labstack/echo/v4"
 )
 
-// mockService implements UserServicer for testing.
+// mockService implements WalletServicer for testing.
 type mockService struct {
-	users map[uint]*model.User
+	balances map[uint]*service.BalanceResponse
 }
 
-func (m *mockService) GetBalance(id uint) (*model.User, error) {
-	u, ok := m.users[id]
+func (m *mockService) GetBalance(userID uint) (*service.BalanceResponse, error) {
+	b, ok := m.balances[userID]
 	if !ok {
 		return nil, service.ErrUserNotFound
 	}
-	return u, nil
+	return b, nil
 }
 
-func (m *mockService) Withdraw(id uint, amount int64) (*model.User, error) {
+func (m *mockService) Withdraw(userID uint, amount int64) (*service.BalanceResponse, error) {
 	if amount <= 0 {
 		return nil, service.ErrInvalidAmount
 	}
-	u, ok := m.users[id]
+	b, ok := m.balances[userID]
 	if !ok {
 		return nil, service.ErrUserNotFound
 	}
-	if u.Balance < amount {
+	if b.Balance < amount {
 		return nil, service.ErrInsufficientBalance
 	}
-	u.Balance -= amount
-	return u, nil
+	b.Balance -= amount
+	return b, nil
 }
 
-func newMockService(users ...*model.User) *mockService {
-	m := &mockService{users: make(map[uint]*model.User)}
-	for _, u := range users {
-		m.users[u.ID] = u
+func newMockService(entries ...*service.BalanceResponse) *mockService {
+	m := &mockService{balances: make(map[uint]*service.BalanceResponse)}
+	for _, e := range entries {
+		m.balances[e.UserID] = e
 	}
 	return m
 }
@@ -99,7 +98,7 @@ func TestGetBalance_NotFound(t *testing.T) {
 }
 
 func TestGetBalance_Success(t *testing.T) {
-	svc := newMockService(&model.User{ID: 1, Name: "Mulyono", Balance: 1_000_000})
+	svc := newMockService(&service.BalanceResponse{UserID: 1, Name: "Mulyono", Balance: 1_000_000})
 	h := NewHandler(svc)
 	e := echo.New()
 
@@ -145,7 +144,7 @@ func TestWithdraw_InvalidID(t *testing.T) {
 }
 
 func TestWithdraw_InsufficientBalance(t *testing.T) {
-	svc := newMockService(&model.User{ID: 1, Name: "Mulyono", Balance: 100})
+	svc := newMockService(&service.BalanceResponse{UserID: 1, Name: "Mulyono", Balance: 100})
 	h := NewHandler(svc)
 	e := echo.New()
 
@@ -165,7 +164,7 @@ func TestWithdraw_InsufficientBalance(t *testing.T) {
 }
 
 func TestWithdraw_Success(t *testing.T) {
-	svc := newMockService(&model.User{ID: 1, Name: "Mulyono", Balance: 1_000_000})
+	svc := newMockService(&service.BalanceResponse{UserID: 1, Name: "Mulyono", Balance: 1_000_000})
 	h := NewHandler(svc)
 	e := echo.New()
 
@@ -192,7 +191,7 @@ func TestWithdraw_Success(t *testing.T) {
 	}
 
 	// Verify balance deducted in mock
-	if svc.users[1].Balance != 950_000 {
-		t.Errorf("expected balance 950000, got %d", svc.users[1].Balance)
+	if svc.balances[1].Balance != 950_000 {
+		t.Errorf("expected balance 950000, got %d", svc.balances[1].Balance)
 	}
 }

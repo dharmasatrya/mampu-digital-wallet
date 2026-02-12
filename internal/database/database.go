@@ -34,7 +34,7 @@ func Connect(cfg *config.Config) *gorm.DB {
 }
 
 func Migrate(db *gorm.DB) {
-	if err := db.AutoMigrate(&model.User{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Wallet{}); err != nil {
 		log.Fatal("failed to migrate database: ", err)
 	}
 	fmt.Println("database migrated")

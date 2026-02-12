@@ -21,18 +21,22 @@ The withdrawal uses `SELECT ... FOR UPDATE` inside a transaction to make sure tw
 ## Project structure
 
 ```
-cmd/server/main.go           -- entry point, wiring, routes, graceful shutdown
+cmd/server/main.go                    -- entry point, wiring, routes, graceful shutdown
 internal/
-  config/config.go           -- reads env vars
-  database/database.go       -- postgres connection with retry, auto-migrate
-  model/user.go              -- User struct
-  repository/user_repository.go  -- database queries
-  service/user_service.go    -- business logic (balance check, withdrawal)
-  handler/handler.go         -- HTTP handlers (thin layer over the service)
-  handler/response.go        -- JSON response helpers, custom error handler
+  config/config.go                    -- reads env vars
+  database/database.go                -- postgres connection with retry, auto-migrate
+  model/user.go                       -- User struct (identity only)
+  model/wallet.go                     -- Wallet struct (balance, belongs to a user)
+  repository/user_repository.go       -- user lookups
+  repository/wallet_repository.go     -- wallet queries (including SELECT FOR UPDATE)
+  service/user_service.go             -- business logic (balance check, withdrawal)
+  handler/handler.go                  -- HTTP handlers (thin layer over the service)
+  handler/response.go                 -- JSON response helpers, custom error handler
 ```
 
-The idea is straightforward: handlers parse the HTTP request and call the service layer. The service layer contains the actual logic and talks to the repository. The repository does the SQL.
+User and Wallet are separate models — one user has one wallet. The user holds identity info, the wallet holds the balance. This keeps concerns split even though it's a simple 1:1 relationship.
+
+Handlers parse the HTTP request and call the service layer. The service layer contains the actual logic and talks to the repositories. The repositories do the SQL.
 
 ## Getting started
 
@@ -94,11 +98,9 @@ Response:
   "success": true,
   "message": "balance retrieved successfully",
   "data": {
-    "id": 1,
+    "user_id": 1,
     "name": "Mulyono",
-    "balance": 1000000,
-    "created_at": "2025-01-01T00:00:00Z",
-    "updated_at": "2025-01-01T00:00:00Z"
+    "balance": 1000000
   }
 }
 ```
@@ -122,11 +124,9 @@ Response:
   "success": true,
   "message": "withdrawal successful",
   "data": {
-    "id": 1,
+    "user_id": 1,
     "name": "Mulyono",
-    "balance": 950000,
-    "created_at": "2025-01-01T00:00:00Z",
-    "updated_at": "2025-01-01T00:00:00Z"
+    "balance": 950000
   }
 }
 ```
@@ -150,6 +150,7 @@ Common ones:
 | 400 | amount must be greater than zero |
 | 400 | insufficient balance |
 | 404 | user not found |
+| 404 | wallet not found |
 
 ## Configuration
 

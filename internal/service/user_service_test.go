@@ -9,12 +9,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// mockRepo implements UserRepo for testing.
-type mockRepo struct {
+// mockUserRepo implements UserRepo for testing.
+type mockUserRepo struct {
 	users map[uint]*model.User
 }
 
-func (m *mockRepo) FindByID(id uint) (*model.User, error) {
+func (m *mockUserRepo) FindByID(id uint) (*model.User, error) {
 	u, ok := m.users[id]
 	if !ok {
 		return nil, gorm.ErrRecordNotFound
@@ -23,39 +23,66 @@ func (m *mockRepo) FindByID(id uint) (*model.User, error) {
 	return &copy, nil
 }
 
-func (m *mockRepo) FindByIDForUpdate(_ *gorm.DB, id uint) (*model.User, error) {
-	return m.FindByID(id)
+// mockWalletRepo implements WalletRepo for testing.
+type mockWalletRepo struct {
+	wallets map[uint]*model.Wallet
 }
 
-func (m *mockRepo) Save(_ *gorm.DB, user *model.User) error {
-	m.users[user.ID] = user
+func (m *mockWalletRepo) FindByUserID(userID uint) (*model.Wallet, error) {
+	w, ok := m.wallets[userID]
+	if !ok {
+		return nil, gorm.ErrRecordNotFound
+	}
+	copy := *w
+	return &copy, nil
+}
+
+func (m *mockWalletRepo) FindByUserIDForUpdate(_ *gorm.DB, userID uint) (*model.Wallet, error) {
+	return m.FindByUserID(userID)
+}
+
+func (m *mockWalletRepo) Save(_ *gorm.DB, wallet *model.Wallet) error {
+	m.wallets[wallet.UserID] = wallet
 	return nil
 }
 
-func newMockRepo(users ...*model.User) *mockRepo {
-	m := &mockRepo{users: make(map[uint]*model.User)}
+func newMockUserRepo(users ...*model.User) *mockUserRepo {
+	m := &mockUserRepo{users: make(map[uint]*model.User)}
 	for _, u := range users {
 		m.users[u.ID] = u
 	}
 	return m
 }
 
-func TestGetBalance_Success(t *testing.T) {
-	repo := newMockRepo(&model.User{ID: 1, Name: "Mulyono", Balance: 500_000})
-	svc := &UserService{repo: repo}
+func newMockWalletRepo(wallets ...*model.Wallet) *mockWalletRepo {
+	m := &mockWalletRepo{wallets: make(map[uint]*model.Wallet)}
+	for _, w := range wallets {
+		m.wallets[w.UserID] = w
+	}
+	return m
+}
 
-	user, err := svc.GetBalance(1)
+func TestGetBalance_Success(t *testing.T) {
+	userRepo := newMockUserRepo(&model.User{ID: 1, Name: "Mulyono"})
+	walletRepo := newMockWalletRepo(&model.Wallet{ID: 1, UserID: 1, Balance: 500_000})
+	svc := &WalletService{userRepo: userRepo, walletRepo: walletRepo}
+
+	resp, err := svc.GetBalance(1)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
-	if user.Balance != 500_000 {
-		t.Errorf("expected balance 500000, got %d", user.Balance)
+	if resp.Balance != 500_000 {
+		t.Errorf("expected balance 500000, got %d", resp.Balance)
+	}
+	if resp.Name != "Mulyono" {
+		t.Errorf("expected name Mulyono, got %s", resp.Name)
 	}
 }
 
 func TestGetBalance_NotFound(t *testing.T) {
-	repo := newMockRepo()
-	svc := &UserService{repo: repo}
+	userRepo := newMockUserRepo()
+	walletRepo := newMockWalletRepo()
+	svc := &WalletService{userRepo: userRepo, walletRepo: walletRepo}
 
 	_, err := svc.GetBalance(99)
 	if !errors.Is(err, ErrUserNotFound) {
@@ -64,7 +91,7 @@ func TestGetBalance_NotFound(t *testing.T) {
 }
 
 func TestWithdraw_InvalidAmount(t *testing.T) {
-	svc := &UserService{}
+	svc := &WalletService{}
 
 	tests := []struct {
 		name   string
